@@ -2200,7 +2200,7 @@ bool JumpThreadingPass::maybethreadThroughTwoBasicBlocks(BasicBlock *BB,
   // with another jump threading opportunity from PredBB.thread through PredBB
   // and BB to SuccBB.  This jump threading would repeatedly occur.  That is, we
   // would keep peeling one iteration from PredBB.
-  if (llvm::is_contained(successors(PredBB), PredBB))
+  if (llvm::isPredecessorOf(PredBB, PredBB))
     return false;
 
   // Don't thread across a loop header.

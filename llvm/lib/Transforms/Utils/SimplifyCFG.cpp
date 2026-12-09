@@ -3730,7 +3730,7 @@ bool llvm::FoldBranchToCommonDest(BranchInst *BI, DomTreeUpdater *DTU,
     return false;
 
   // Finally, don't infinitely unroll conditional loops.
-  if (is_contained(successors(BB), BB))
+  if (isPredecessorOf(BB, BB))
     return false;
 
   // With which predecessors will we want to deal with?
@@ -5299,7 +5299,7 @@ static void createUnreachableSwitchDefault(SwitchInst *Switch,
   if (DTU) {
     SmallVector<DominatorTree::UpdateType, 2> Updates;
     Updates.push_back({DominatorTree::Insert, BB, &*NewDefaultBlock});
-    if (!is_contained(successors(BB), OrigDefaultBlock))
+    if (!isPredecessorOf(BB, OrigDefaultBlock))
       Updates.push_back({DominatorTree::Delete, BB, &*OrigDefaultBlock});
     DTU->applyUpdates(Updates);
   }

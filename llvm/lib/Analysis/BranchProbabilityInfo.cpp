@@ -617,7 +617,7 @@ computeUnlikelySuccessors(const BasicBlock *BB, Loop *L,
       // we can constant-evaluate the compare to see if it makes the branch be
       // taken or not.
       Constant *CmpLHSConst = dyn_cast<Constant>(V);
-      if (!CmpLHSConst || !llvm::is_contained(successors(BB), B))
+      if (!CmpLHSConst || !llvm::isPredecessorOf(BB, B))
         continue;
       // First collapse InstChain
       const DataLayout &DL = BB->getModule()->getDataLayout();
