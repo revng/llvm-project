@@ -11,6 +11,7 @@
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Errc.h"
@@ -25,6 +26,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -198,8 +200,25 @@ void Input::endMapping() {
   MapHNode *MN = dyn_cast_or_null<MapHNode>(CurrentNode);
   if (!MN)
     return;
+
+  // Checking each key of the mapping with a linear search in ValidKeys is
+  // quadratic in the number of keys, which is slow for large mappings (e.g., a
+  // CustomMappingTraits map with hundreds of thousands of entries). Beyond a
+  // few keys, look them up in a set instead: same result, same order of checks.
+  std::optional<StringSet<>> ValidKeySet;
+  if (MN->ValidKeys.size() > 16) {
+    ValidKeySet.emplace();
+    for (const std::string &Key : MN->ValidKeys)
+      ValidKeySet->insert(Key);
+  }
+  auto IsValidKey = [&](StringRef Key) {
+    if (ValidKeySet)
+      return ValidKeySet->contains(Key);
+    return is_contained(MN->ValidKeys, Key);
+  };
+
   for (const auto &NN : MN->Mapping) {
-    if (!is_contained(MN->ValidKeys, NN.first())) {
+    if (!IsValidKey(NN.first())) {
       const SMRange &ReportLoc = NN.second.second;
       if (!AllowUnknownKeys) {
         setError(ReportLoc, Twine("unknown key '") + NN.first() + "'");
