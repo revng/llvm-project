@@ -567,11 +567,6 @@ PartialInlinerImpl::computeOutliningInfo(Function &F) const {
   if (!BR || BR->isUnconditional())
     return std::unique_ptr<FunctionOutliningInfo>();
 
-  // Returns true if Succ is BB's successor
-  auto IsSuccessor = [](BasicBlock *Succ, BasicBlock *BB) {
-    return is_contained(successors(BB), Succ);
-  };
-
   auto IsReturnBlock = [](BasicBlock *BB) {
     Instruction *TI = BB->getTerminator();
     return isa<ReturnInst>(TI);
@@ -588,9 +583,9 @@ PartialInlinerImpl::computeOutliningInfo(Function &F) const {
 
   // Detect a triangular shape:
   auto GetCommonSucc = [&](BasicBlock *Succ1, BasicBlock *Succ2) {
-    if (IsSuccessor(Succ1, Succ2))
+    if (isSuccessorOf(Succ1, Succ2))
       return std::make_tuple(Succ1, Succ2);
-    if (IsSuccessor(Succ2, Succ1))
+    if (isSuccessorOf(Succ2, Succ1))
       return std::make_tuple(Succ2, Succ1);
 
     return std::make_tuple<BasicBlock *, BasicBlock *>(nullptr, nullptr);

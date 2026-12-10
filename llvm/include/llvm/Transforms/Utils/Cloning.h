@@ -57,20 +57,22 @@ std::unique_ptr<Module>
 CloneModule(const Module &M, ValueToValueMapTy &VMap,
             function_ref<bool(const GlobalValue *)> ShouldCloneDefinition);
 
-enum class CloneAction : uint8_t {
-  Omit,
-  MakeDeclaration,
-  Clone,
-};
-
-/// This version works similarly to the one above with `ShouldCloneDefinition`,
-/// however it allows specifying that a GlobalValue is to be completely skipped
-/// for cloning via `CloneAction::Omit`.
-/// NOTE: passing `Omit` is dangerous, if a GV is omitted and it's used by e.g.
-///       a function then it will lead to an assertion when cloning.
-std::unique_ptr<Module>
-CloneModule(const Module &M, ValueToValueMapTy &VMap,
-            function_ref<CloneAction(const GlobalValue *)> Action);
+/// Return a copy of the specified module with only the global values in
+/// \p Globals. The other global values of \p M are omitted, without being
+/// visited: the cost depends on \p Globals and on what is copied, not on the
+/// size of \p M. Named metadata is copied in full. ShouldCloneDefinition works
+/// as in the version above, and is only called on global values in \p Globals.
+///
+/// For each kind of global value (global variables, functions, aliases and
+/// ifuncs), the copy has them in the order they have in \p Globals.
+///
+/// NOTE: omitting a global value is dangerous: if a global value missing from
+///       \p Globals is used, e.g., by a copied function, the copy keeps
+///       referring to the one in \p M, and so it is invalid.
+std::unique_ptr<Module> CloneModuleSubset(
+    const Module &M, ValueToValueMapTy &VMap,
+    ArrayRef<const GlobalValue *> Globals,
+    function_ref<bool(const GlobalValue *)> ShouldCloneDefinition);
 
 /// This struct can be used to capture information about code
 /// being cloned, while it is being cloned.

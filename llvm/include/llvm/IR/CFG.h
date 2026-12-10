@@ -290,6 +290,12 @@ inline const_succ_range successors(const BasicBlock *BB) {
   return const_succ_range(succ_begin(BB), succ_end(BB));
 }
 
+bool isPredecessorOf(const BasicBlock *Pred, const BasicBlock *Succ);
+
+inline bool isSuccessorOf(const BasicBlock *Succ, const BasicBlock *Pred) {
+  return isPredecessorOf(Pred, Succ);
+}
+
 //===--------------------------------------------------------------------===//
 // GraphTraits specializations for basic block graphs (CFGs)
 //===--------------------------------------------------------------------===//

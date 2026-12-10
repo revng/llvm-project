@@ -244,7 +244,7 @@ llvm::SplitKnownCriticalEdge(Instruction *TI, unsigned SuccNum,
     SmallVector<DominatorTree::UpdateType, 3> Updates;
     Updates.push_back({DominatorTree::Insert, TIBB, NewBB});
     Updates.push_back({DominatorTree::Insert, NewBB, DestBB});
-    if (!llvm::is_contained(successors(TIBB), DestBB))
+    if (!llvm::isPredecessorOf(TIBB, DestBB))
       Updates.push_back({DominatorTree::Delete, TIBB, DestBB});
 
     if (DT)

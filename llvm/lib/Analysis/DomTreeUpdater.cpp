@@ -33,7 +33,7 @@ bool DomTreeUpdater::isUpdateValid(
   // Since isUpdateValid() must be called *after* the Terminator of From is
   // altered we can determine if the update is unnecessary for batch updates
   // or invalid for a single update.
-  const bool HasEdge = llvm::is_contained(successors(From), To);
+  const bool HasEdge = isPredecessorOf(From, To);
 
   // If the IR does not match the update,
   // 1. In batch updates, this update is unnecessary.

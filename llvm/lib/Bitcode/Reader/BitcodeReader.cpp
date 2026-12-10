@@ -14,6 +14,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -617,7 +618,7 @@ class BitcodeReader : public BitcodeReaderBase, public GVMaterializer {
   std::map<unsigned, AttributeList> MAttributeGroups;
 
   /// While parsing a function body, this is a list of the basic blocks for the
-  /// function.
+  /// function, in bitcode order. It is empty outside of parseFunctionBody.
   std::vector<BasicBlock*> FunctionBBs;
 
   // When reading the module header, this list is populated with functions that
@@ -1503,13 +1504,24 @@ Expected<Value *> BitcodeReader::materializeValue(unsigned StartValID,
           if (!BBID)
             // Invalid reference to entry block.
             return error("Invalid ID");
-          if (!Fn->empty()) {
+          if (!FunctionBBs.empty() && FunctionBBs.front()->getParent() == Fn) {
+            // Fn is the function whose body is being parsed. Its first blocks
+            // are FunctionBBs, in order (the only blocks added while parsing,
+            // the phi.constexpr ones, are appended after them), so look the
+            // block up directly instead of walking the block list, which is
+            // quadratic in functions with many blockaddresses of their own.
+            if (BBID >= FunctionBBs.size())
+              return error("Invalid ID");
+            BB = FunctionBBs[BBID];
+          } else if (!Fn->empty()) {
             Function::iterator BBI = Fn->begin(), BBE = Fn->end();
             for (size_t I = 0, E = BBID; I != E; ++I) {
               if (BBI == BBE)
                 return error("Invalid ID");
               ++BBI;
             }
+            if (BBI == BBE)
+              return error("Invalid ID");
             BB = &*BBI;
           } else {
             // Otherwise insert a placeholder and remember it so it can be
@@ -4620,6 +4632,11 @@ Error BitcodeReader::parseFunctionBody(Function *F) {
   if (Error Err = Stream.EnterSubBlock(bitc::FUNCTION_BLOCK_ID))
     return Err;
 
+  // Do not leave stale blocks behind, not even on error: materializeValue
+  // relies on FunctionBBs being empty outside of this function.
+  auto ClearFunctionBBs = make_scope_exit(
+      [this] { std::vector<BasicBlock *>().swap(FunctionBBs); });
+
   // Unexpected unresolved metadata when parsing function.
   if (MDLoader->hasFwdRefs())
     return error("Invalid function metadata: incoming forward references");
@@ -6530,7 +6547,6 @@ OutOfRecordLoop:
   // Trim the value list down to the size it was before we parsed this function.
   ValueList.shrinkTo(ModuleValueListSize);
   MDLoader->shrinkTo(ModuleMDLoaderSize);
-  std::vector<BasicBlock*>().swap(FunctionBBs);
   return Error::success();
 }
 
