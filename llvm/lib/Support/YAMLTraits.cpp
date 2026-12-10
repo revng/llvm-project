@@ -175,8 +175,9 @@ bool Input::preflightKey(const char *Key, bool Required, bool, bool &UseDefault,
       UseDefault = true;
     return false;
   }
-  MN->ValidKeys.push_back(Key);
-  HNode *Value = MN->Mapping[Key].first.get();
+  auto &Entry = *MN->Mapping.try_emplace(Key).first;
+  MN->ValidKeys.insert(&Entry);
+  HNode *Value = Entry.second.first.get();
   if (!Value) {
     if (Required)
       setError(CurrentNode, Twine("missing required key '") + Key + "'");
@@ -201,24 +202,8 @@ void Input::endMapping() {
   if (!MN)
     return;
 
-  // Checking each key of the mapping with a linear search in ValidKeys is
-  // quadratic in the number of keys, which is slow for large mappings (e.g., a
-  // CustomMappingTraits map with hundreds of thousands of entries). Beyond a
-  // few keys, look them up in a set instead: same result, same order of checks.
-  std::optional<StringSet<>> ValidKeySet;
-  if (MN->ValidKeys.size() > 16) {
-    ValidKeySet.emplace();
-    for (const std::string &Key : MN->ValidKeys)
-      ValidKeySet->insert(Key);
-  }
-  auto IsValidKey = [&](StringRef Key) {
-    if (ValidKeySet)
-      return ValidKeySet->contains(Key);
-    return is_contained(MN->ValidKeys, Key);
-  };
-
   for (const auto &NN : MN->Mapping) {
-    if (!IsValidKey(NN.first())) {
+    if (!MN->ValidKeys.contains(&NN)) {
       const SMRange &ReportLoc = NN.second.second;
       if (!AllowUnknownKeys) {
         setError(ReportLoc, Twine("unknown key '") + NN.first() + "'");
