@@ -6788,7 +6788,7 @@ bool SimplifyCFGOpt::simplifySwitch(SwitchInst *SI, IRBuilder<> &Builder) {
       SwitchToLookupTable(SI, Builder, DTU, DL, TTI))
     return requestResimplify();
 
-  if (ReduceSwitchRange(SI, Builder, DL, TTI))
+  if (Options.ReduceSwitchRange && ReduceSwitchRange(SI, Builder, DL, TTI))
     return requestResimplify();
 
   return false;
