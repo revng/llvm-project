@@ -452,6 +452,8 @@ FUNCTION_PASS_WITH_PARAMS("simplifycfg",
                           "no-switch-range-to-icmp;switch-range-to-icmp;"
                           "no-switch-to-lookup;switch-to-lookup;"
                           "no-reduce-switch-range;reduce-switch-range;"
+                          "no-fold-range-checks-into-switches;"
+                          "fold-range-checks-into-switches;"
                           "no-keep-loops;keep-loops;"
                           "no-hoist-common-insts;hoist-common-insts;"
                           "no-sink-common-insts;sink-common-insts;"

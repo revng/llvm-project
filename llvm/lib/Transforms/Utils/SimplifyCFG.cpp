@@ -1376,6 +1376,63 @@ bool SimplifyCFGOpt::PerformValueComparisonIntoPredecessorFolding(
   return true;
 }
 
+/// If PTI is a range check guarding SI, turn it into a switch sending SI's
+/// in-range cases to SI's block, so that ordinary predecessor folding can merge
+/// the two. In-range values without a case will bypass SI's default, so either
+/// there must be none, or skipping that default must not be observable.
+static SwitchInst *convertRangeCheckToSwitch(Instruction *PTI, SwitchInst *SI) {
+  auto *BI = dyn_cast<BranchInst>(PTI);
+  if (!BI || !BI->isConditional() || BI->getSuccessor(0) == BI->getSuccessor(1))
+    return nullptr;
+
+  // Match both x < bound and (x + offset) < bound.
+  Value *X = SI->getCondition(), *V;
+  ICmpInst::Predicate Pred;
+  const APInt *Bound, *Offset;
+  if (!match(BI->getCondition(), m_c_ICmp(Pred, m_Value(V), m_APInt(Bound))))
+    return nullptr;
+  BasicBlock *BB = SI->getParent();
+  unsigned InIdx = BI->getSuccessor(0) == BB ? 0 : 1;
+  if (InIdx == 1)
+    Pred = ICmpInst::getInversePredicate(Pred);
+  ConstantRange Range = ConstantRange::makeExactICmpRegion(Pred, *Bound);
+  if (V != X) {
+    if (!match(V, m_Add(m_Specific(X), m_APInt(Offset))))
+      return nullptr;
+    Range = Range.subtract(*Offset);
+  }
+
+  SmallVector<ConstantInt *, 8> Values;
+  for (auto Case : SI->cases())
+    if (Range.contains(Case.getCaseValue()->getValue()))
+      Values.push_back(Case.getCaseValue());
+  if (Values.empty())
+    return nullptr;
+
+  // Case values are distinct, so comparing sizes is enough to detect holes.
+  BasicBlock *Outside = BI->getSuccessor(1 - InIdx);
+  BasicBlock *Default = SI->getDefaultDest();
+  bool HasHoles = Range.isSizeLargerThan(Values.size());
+  if (HasHoles && !isa<UnreachableInst>(Default->getFirstNonPHIOrDbg()) &&
+      (Default != Outside || any_of(Outside->phis(), [&](PHINode &PN) {
+         return PN.getIncomingValueForBlock(BB) !=
+                PN.getIncomingValueForBlock(BI->getParent());
+       })))
+    return nullptr;
+
+  auto *NewSI = SwitchInst::Create(X, Outside, Values.size(), BI);
+  NewSI->setDebugLoc(BI->getDebugLoc());
+  for (ConstantInt *Value : Values)
+    NewSI->addCase(Value, BB);
+
+  // TODO: preserve branch weights, combining those of BI and SI.
+
+  // BB contains no PHIs and the successors are the same blocks as before, so
+  // neither PHIs nor the dominator tree need updating.
+  EraseTerminatorAndDCECond(BI);
+  return NewSI;
+}
+
 /// The specified terminator is a value equality comparison instruction
 /// (either a switch or a branch on "X == c").
 /// See if any of the predecessors of the terminator block are value comparisons
@@ -1399,8 +1456,17 @@ bool SimplifyCFGOpt::FoldValueComparisonIntoPredecessors(Instruction *TI,
 
     // See if the predecessor is a comparison with the same value.
     Value *PCV = isValueEqualityComparison(PTI); // PredCondVal
-    if (PCV != CV)
-      continue;
+    Value *FoldValue = CV;
+    if (PCV != CV) {
+      if (!Options.FoldRangeChecksIntoSwitches)
+        continue;
+      auto *SI = dyn_cast<SwitchInst>(TI);
+      PTI = SI ? convertRangeCheckToSwitch(PTI, SI) : nullptr;
+      if (!PTI)
+        continue;
+      // CV might be a pointer underneath a ptrtoint, use the actual selector.
+      FoldValue = SI->getCondition();
+    }
 
     SmallSetVector<BasicBlock *, 4> FailBlocks;
     if (!SafeToMergeTerminators(TI, PTI, &FailBlocks)) {
@@ -1410,7 +1476,7 @@ bool SimplifyCFGOpt::FoldValueComparisonIntoPredecessors(Instruction *TI,
       }
     }
 
-    PerformValueComparisonIntoPredecessorFolding(TI, CV, PTI, Builder);
+    PerformValueComparisonIntoPredecessorFolding(TI, FoldValue, PTI, Builder);
     Changed = true;
   }
   return Changed;

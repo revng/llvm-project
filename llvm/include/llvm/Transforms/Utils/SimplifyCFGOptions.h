@@ -27,6 +27,8 @@ struct SimplifyCFGOptions {
   bool ConvertSwitchToLookupTable = false;
   // Reduce sparse switches to dense ranges by rotating the condition.
   bool ReduceSwitchRange = true;
+  // Fold a predecessor range check into the switch it guards.
+  bool FoldRangeChecksIntoSwitches = false;
   bool NeedCanonicalLoop = true;
   bool HoistCommonInsts = false;
   bool SinkCommonInsts = false;
@@ -54,6 +56,10 @@ struct SimplifyCFGOptions {
   }
   SimplifyCFGOptions &reduceSwitchRange(bool B) {
     ReduceSwitchRange = B;
+    return *this;
+  }
+  SimplifyCFGOptions &foldRangeChecksIntoSwitches(bool B) {
+    FoldRangeChecksIntoSwitches = B;
     return *this;
   }
   SimplifyCFGOptions &needCanonicalLoops(bool B) {

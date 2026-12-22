@@ -712,6 +712,8 @@ Expected<SimplifyCFGOptions> parseSimplifyCFGOptions(StringRef Params) {
       Result.convertSwitchToLookupTable(Enable);
     } else if (ParamName == "reduce-switch-range") {
       Result.reduceSwitchRange(Enable);
+    } else if (ParamName == "fold-range-checks-into-switches") {
+      Result.foldRangeChecksIntoSwitches(Enable);
     } else if (ParamName == "keep-loops") {
       Result.needCanonicalLoops(Enable);
     } else if (ParamName == "hoist-common-insts") {
